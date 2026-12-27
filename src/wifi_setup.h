@@ -150,7 +150,9 @@ private:
   bool _force_on_start = false; // set by checkBootCount()
   uint8_t _boot_count = 0;
   bool _boot_count_cleared = false;
-  uint32_t _pin_active_since = 0;  // force pin: start of active level, 0 = released
+  bool _pin_active = false;        // force pin: currently at active level
+  bool _pin_fired = false;         // force pin: this press already opened the portal
+  uint32_t _pin_active_since = 0;  // force pin: start of active level
   bool _routes_set = false;
   Print* _log = nullptr;
 };
