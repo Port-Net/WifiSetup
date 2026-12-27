@@ -232,15 +232,17 @@ void WifiSetupClass::checkForcePin(uint32_t now) {
   }
   bool active = (digitalRead(_force_pin) == (_force_active_low ? LOW : HIGH));
   if(active) {
-    if(!_pin_active_since) {
-      _pin_active_since = now | 1;   // 0 means "released"
-    } else if(_pin_active_since != 0xFFFFFFFF && (now - _pin_active_since) >= WIFI_SETUP_FORCE_PRESS_MS) {
-      _pin_active_since = 0xFFFFFFFF;   // fire once per press
+    if(!_pin_active) {
+      _pin_active = true;
+      _pin_fired = false;
+      _pin_active_since = now;
+    } else if(!_pin_fired && (now - _pin_active_since) >= WIFI_SETUP_FORCE_PRESS_MS) {
+      _pin_fired = true;   // fire once per press
       logf("force pin");
       forcePortal();
     }
   } else {
-    _pin_active_since = 0;
+    _pin_active = false;
   }
 }
 
@@ -332,6 +334,7 @@ void WifiSetupClass::loop() {
     case State::PORTAL: {
       dns.processNextRequest();
       server.handleClient();
+      now = millis();   // a request takes time (WiFi scan) and sets _last_activity, which must not be later than now
 
       uint8_t clients = WiFi.softAPgetStationNum();
       if(clients > _last_clients) {
