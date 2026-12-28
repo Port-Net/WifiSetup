@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Christian Port
+// SPDX-License-Identifier: MIT OR GPL-2.0-only
 // Device side for test_transfer.py: prints a key, reads one message per line, answers with the result.
 #include <iostream>
 #include <string>

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Christian Port
+# SPDX-License-Identifier: MIT OR GPL-2.0-only
 """Verschlüsselung: wifi_umzug.py gegen src/wifi_transfer.cpp. Aufruf: siehe test/run.sh"""
 import base64
 import os

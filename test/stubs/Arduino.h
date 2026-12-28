@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Christian Port
+// SPDX-License-Identifier: MIT OR GPL-2.0-only
 // Just enough Arduino to run wifi_setup.cpp on a PC, with a simulated WiFi.
 #pragma once
 #include <stdint.h>

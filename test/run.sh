@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-FileCopyrightText: 2026 Christian Port
+# SPDX-License-Identifier: MIT OR GPL-2.0-only
 # Tests on a PC. Needs g++, mbedTLS 3.6 or newer (libmbedtls-dev) and python3-cryptography.
 # Without installed headers: CXXFLAGS=-I<include dir> LIBCRYPTO=<path to libmbedcrypto.so> test/run.sh
 set -e

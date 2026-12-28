@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Christian Port
+// SPDX-License-Identifier: MIT OR GPL-2.0-only
 #pragma once
 // Encrypted transfer of WiFi credentials over an untrusted channel (MQTT without TLS). No Arduino dependency,
 // so it can be tested on a PC (test/).

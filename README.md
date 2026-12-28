@@ -50,3 +50,14 @@ Call all of them from the task that runs `loop()`.
 (needs `cryptography` and `paho-mqtt`). Tests on a PC: `test/run.sh`.
 
 Timeouts can be changed with build flags, see `wifi_setup.h`.
+
+## License
+
+Copyright (c) 2026 Christian Port
+
+Dual licensed, use it under either of these licenses, at your choice:
+
+- MIT, see `LICENSE-MIT`
+- GPL-2.0, see `LICENSE-GPL-2.0`
+
+SPDX: `MIT OR GPL-2.0-only`

@@ -1,6 +1,6 @@
 {
     "name": "WifiSetup",
-    "version": "0.3.0",
+    "version": "0.3.1",
     "description": "WiFi setup for ESP32: STA with fallback setup AP and captive portal, credentials in NVS, extra config fields",
     "keywords": "wifi, captive portal, provisioning, esp32",
     "homepage": "https://github.com/Port-Net/WifiSetup",
@@ -14,7 +14,7 @@
         "maintainer": true
       }
     ],
-    "license": "LGPL-3.0",
+    "license": "MIT OR GPL-2.0-only",
     "frameworks": "arduino",
     "platforms": [
       "espressif32"
@@ -25,7 +25,8 @@
         "src",
         "library.json",
         "library.properties",
-        "LICENSE",
+        "LICENSE-MIT",
+        "LICENSE-GPL-2.0",
         "README.md"
       ]
     },

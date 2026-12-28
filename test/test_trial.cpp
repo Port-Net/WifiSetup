@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Christian Port
+// SPDX-License-Identifier: MIT OR GPL-2.0-only
 // Trial run of a new WiFi with simulated WiFi and MQTT. Call: see test/run.sh
 #include "stubs/WiFi.h"
 #include "stubs/Preferences.h"

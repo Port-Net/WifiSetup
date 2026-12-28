@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Christian Port
+# SPDX-License-Identifier: MIT OR GPL-2.0-only
 """Geräte per MQTT in ein neues WLAN umziehen (Firmware mit WifiSetup ab 0.3.0 und system/wifi, system/wifikey).
 
     pip install cryptography paho-mqtt

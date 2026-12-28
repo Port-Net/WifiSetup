@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Christian Port
+// SPDX-License-Identifier: MIT OR GPL-2.0-only
 #include <Arduino.h>
 #include <WiFi.h>
 #include "wifi_setup.h"
