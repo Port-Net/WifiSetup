@@ -29,7 +29,7 @@ int main() {
     check(t > 60000 && t < 70000 && w.trialResult() == "ok: neu", "nach gut 60 s"); }
   { WifiSetupClass w; boot(w); w.tryWifi("neu", "falschfalsch"); t = finish(w);
     check(t < 46000 && on_old(w), "falsches Passwort: nach 45 s zurueck"); check(w.trialResult().find("Passwort") != std::string::npos, "Grund genannt"); }
-  { WifiSetupClass w; boot(w); w.tryWifi("weg", "12345678"); finish(w); check(on_old(w) && w.trialResult().find("nicht gefunden") != std::string::npos, "WLAN nicht gefunden: zurueck"); }
+  { WifiSetupClass w; boot(w); w.tryWifi("weg", "12345678"); finish(w); check(on_old(w) && w.trialResult().find("keine Verbindung") != std::string::npos, "WLAN nicht gefunden: zurueck"); }
   { WifiSetupClass w; boot(w); w.tryWifi("neu", "neuneuneu"); mqtt_ok = false; t = finish(w);
     check(t > 179000 && t < 182000 && on_old(w) && w.trialResult().find("MQTT") != std::string::npos, "kein MQTT: nach 3 min zurueck"); }
   { WifiSetupClass w; boot(w); w.tryWifi("neu", "neuneuneu"); run(w, 45000); mqtt_ok = false; finish(w);

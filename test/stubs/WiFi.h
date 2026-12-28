@@ -12,7 +12,7 @@ struct WiFiSim {
     if(!possible && linked && millis() >= down_at) linked = false;
     if(possible && !linked && millis() - linked_at >= 3000) linked = true;
   }
-  wl_status_t status() { update(); return linked ? WL_CONNECTED : wanted && !networks.count(ssid) && millis() % 5000 < 100 ? WL_NO_SSID_AVAIL : WL_DISCONNECTED; }
+  wl_status_t status() { update(); return linked ? WL_CONNECTED : wanted && !networks.count(ssid) ? WL_NO_SSID_AVAIL : WL_DISCONNECTED; }
   wl_status_t begin(const char* s, const char* p) { ssid = s; pass = p; wanted = true; linked = false; linked_at = millis(); return WL_DISCONNECTED; }
   void disconnect(bool, bool) { wanted = false; down_at = millis() + 50; }
   void persistent(bool) {} void setHostname(const char*) {} void mode(int) {} void setScanMethod(int) {} void setAutoReconnect(bool) {}
