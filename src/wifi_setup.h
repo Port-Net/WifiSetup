@@ -98,6 +98,9 @@ public:
   void reconnect();
   // Open the setup AP for WIFI_SETUP_FORCE_TIMEOUT (extended by /config requests).
   void forcePortal();
+  // End setup mode, e.g. from a close button. Closes the AP if STA is connected. Without a
+  // connection the AP stays open and the background STA attempts resume.
+  void cancelPortal();
 
   bool portalActive() const { return _state == State::PORTAL; }
   const WifiConfig& config() const { return _cfg; }

@@ -9,7 +9,7 @@ WiFi setup for ESP32 (Arduino) without hard-coded credentials.
   (one radio: STA scans would disturb the AP)
 - AP closes as soon as STA is connected and no client is active
 - forced setup AP via pin (held 1 s), 3 power-ons within 10 s each, or `forcePortal()`;
-  closes after 2 min without request to /config
+  closes after 2 min without request to /config, or at once with `cancelPortal()`
 - extra input fields via `addParam()` (text, password, number), stored in NVS
 
 Usage: see examples/basic.

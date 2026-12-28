@@ -226,6 +226,19 @@ void WifiSetupClass::forcePortal() {
   }
 }
 
+void WifiSetupClass::cancelPortal() {
+  if(_state != State::PORTAL || _restart_at) {
+    return;
+  }
+  logf("setup canceled");
+  _forced = false;
+  if(WiFi.status() == WL_CONNECTED) {
+    closePortal();
+  } else if(!_attempting) {
+    _last_attempt = millis() - WIFI_SETUP_STA_RETRY_INTERVAL;   // next attempt without waiting
+  }
+}
+
 void WifiSetupClass::checkForcePin(uint32_t now) {
   if(_force_pin < 0) {
     return;
