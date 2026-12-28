@@ -46,7 +46,7 @@ void WifiSetupClass::logf(const char* fmt, ...) {
 bool WifiSetupClass::addParam(const char* key, const char* label, const char* default_value,
                               uint8_t max_len, WifiSetupParamType type) {
   String k(key);
-  if(!k.length() || k.length() > 15 || k == "ssid" || k == "pass" || k == "host" || k == "boots") {
+  if(!k.length() || k.length() > 15 || k == "ssid" || k == "pass" || k == "host" || k == "boots" || k == "next") {
     logf("addParam: invalid key '%s'", key);
     return false;
   }
@@ -75,6 +75,7 @@ void WifiSetupClass::setApPassword(const char* password) {
     return;
   }
   _ap_password = password;
+  _own_ap_password = true;
 }
 
 void WifiSetupClass::setForcePin(int pin, bool active_low) {
@@ -104,6 +105,7 @@ void WifiSetupClass::checkBootCount() {
 }
 
 const WifiConfig& WifiSetupClass::loadConfig(const WifiConfig& defaults) {
+  finishWifiChange();
   bool missing = false;
   Preferences prefs;
   prefs.begin(PREFS_NS, true);
@@ -133,9 +135,57 @@ const WifiConfig& WifiSetupClass::loadConfig(const WifiConfig& defaults) {
   return _cfg;
 }
 
+// A new WiFi is stored in one step as "next" (ssid \0 password \0) before "ssid" and "pass" are replaced one by one.
+// Without it a power cut in between would leave the new SSID with the old password.
+bool WifiSetupClass::storeWifiChange(const String& ssid, const String& password) {
+  uint8_t data[32 + 1 + 64 + 1] = {}, check[sizeof(data)];
+  size_t size = ssid.length() + password.length() + 2;
+  if(size > sizeof(data)) {
+    return false;
+  }
+  memcpy(data, ssid.c_str(), ssid.length());
+  memcpy(data + ssid.length() + 1, password.c_str(), password.length());
+  Preferences prefs;
+  prefs.begin(PREFS_NS, false);
+  bool ok = prefs.putBytes("next", data, size) == size && prefs.getBytes("next", check, sizeof(check)) == size &&
+            !memcmp(data, check, size);
+  prefs.end();
+  if(ok) {
+    finishWifiChange();
+  }
+  return ok;
+}
+
+// Copy "next" to "ssid" and "pass". Also at every start: "next" is only left if this was interrupted.
+void WifiSetupClass::finishWifiChange() {
+  Preferences prefs;
+  prefs.begin(PREFS_NS, false);
+  if(prefs.isKey("next")) {
+    char data[32 + 1 + 64 + 1 + 1] = {};
+    size_t size = prefs.getBytes("next", data, sizeof(data) - 1);
+    size_t ssid_length = strlen(data);
+    bool ok = true;
+    if(ssid_length && ssid_length + 1 < size) {
+      const char* password = data + ssid_length + 1;
+      prefs.putString("ssid", data);
+      prefs.putString("pass", password);
+      ok = prefs.getString("ssid", "") == data && prefs.getString("pass", "?") == password;
+    }
+    if(ok) {
+      prefs.remove("next");
+    } else {
+      logf("storing the new WiFi failed, trying again at the next start");
+    }
+  }
+  prefs.end();
+}
+
 void WifiSetupClass::saveConfig() {
   Preferences prefs;
   prefs.begin(PREFS_NS, false);
+  if(prefs.isKey("next")) {   // would replace the config at the next start
+    prefs.remove("next");
+  }
   if(_cfg.ssid.length()) {   // "ssid" marks the config as stored
     prefs.putString("ssid", _cfg.ssid);
     prefs.putString("pass", _cfg.password);
@@ -192,7 +242,7 @@ void WifiSetupClass::stopSta() {
 }
 
 void WifiSetupClass::reconnect() {
-  if(_state == State::PORTAL || !_cfg.ssid.length()) {
+  if(_state == State::PORTAL || _state == State::TRIAL || !_cfg.ssid.length()) {
     return;
   }
   logf("reconnect");
@@ -209,6 +259,9 @@ void WifiSetupClass::touch() {
 }
 
 void WifiSetupClass::forcePortal() {
+  if(_state == State::TRIAL) {
+    endTrial("abgebrochen");
+  }
   if(!_cfg.ssid.length()) {   // no credentials: the normal portal is open anyway
     if(_state != State::PORTAL) {
       openPortal();
@@ -223,6 +276,19 @@ void WifiSetupClass::forcePortal() {
   } else if(_attempting) {
     stopSta();
     _attempting = false;
+  }
+}
+
+void WifiSetupClass::cancelPortal() {
+  if(_state != State::PORTAL || _restart_at) {
+    return;
+  }
+  logf("setup canceled");
+  _forced = false;
+  if(WiFi.status() == WL_CONNECTED) {
+    closePortal();
+  } else if(!_attempting) {
+    _last_attempt = millis() - WIFI_SETUP_STA_RETRY_INTERVAL;   // next attempt without waiting
   }
 }
 
@@ -301,6 +367,10 @@ void WifiSetupClass::loop() {
   }
 
   checkForcePin(now);
+  if(_transfer.hasKey() && (now - _key_since) >= WIFI_SETUP_REMOTE_KEY_TIMEOUT) {
+    logf("remote key expired");
+    _transfer.clear();
+  }
 
   bool sta_ok = (WiFi.status() == WL_CONNECTED);
 
@@ -329,6 +399,10 @@ void WifiSetupClass::loop() {
       } else if(now - _since > WIFI_SETUP_STA_LOST_TIMEOUT) {
         openPortal();
       }
+      break;
+
+    case State::TRIAL:
+      loopTrial(now, sta_ok);
       break;
 
     case State::PORTAL: {
@@ -382,6 +456,110 @@ void WifiSetupClass::loop() {
       break;
     }
   }
+}
+
+// ---------------------------------------------------------------- change the WiFi from remote
+
+const char* WifiSetupClass::remoteKey() {
+  if(!_own_ap_password) {   // the default is public, it does not prove who sends
+    _trial_result = F("Fehler: erst ein eigenes Passwort für das Einrichtungs-WLAN setzen");
+    return nullptr;
+  }
+  if(_state != State::CONNECTED || _restart_at || !_transfer.newKey(_key_text)) {
+    _trial_result = F("Fehler: gerade nicht möglich");
+    return nullptr;
+  }
+  _key_since = millis();
+  logf("remote key created");
+  return _key_text;
+}
+
+bool WifiSetupClass::remoteSet(const char* message) {
+  char ssid[33], password[65];
+  switch(_transfer.open(message, _ap_password.c_str(), ssid, password)) {
+    case WifiTransfer::Result::NO_KEY:
+      logf("remote: no valid key, ignored");
+      return false;
+    case WifiTransfer::Result::INVALID:
+      logf("remote: message rejected");
+      _trial_result = F("Fehler: Nachricht abgelehnt (Passwort des Einrichtungs-WLANs falsch?)");
+      return false;
+    case WifiTransfer::Result::OK:
+      break;
+  }
+  bool started = tryWifi(ssid, password);
+  memset(password, 0, sizeof(password));
+  return started;
+}
+
+bool WifiSetupClass::tryWifi(const char* ssid, const char* password) {
+  if(_state != State::CONNECTED || _restart_at || !ssid[0]) {
+    _trial_result = F("Fehler: gerade nicht möglich");
+    return false;
+  }
+  _trial_ssid = ssid;
+  _trial_password = password;
+  _trial_result = "";
+  _trial_begun = _trial_was_connected = _trial_ok = false;
+  logf("trying '%s'", ssid);
+  WiFi.setAutoReconnect(false);   // would reconnect to the old one
+  stopSta();
+  _state = State::TRIAL;
+  _since = millis();
+  return true;
+}
+
+void WifiSetupClass::loopTrial(uint32_t now, bool sta_ok) {
+  uint32_t elapsed = now - _since;
+  if(!_trial_begun) {
+    if(!sta_ok) {
+      // rejected while the old connection is still closing: again in the next loop
+      _trial_begun = WiFi.begin(_trial_ssid.c_str(), _trial_password.c_str()) != WL_CONNECT_FAILED;
+      WiFi.setAutoReconnect(_trial_begun);
+      if(!_trial_begun && elapsed > WIFI_SETUP_TRIAL_CONNECT_TIMEOUT) {
+        endTrial("WLAN startet nicht");
+      }
+    } else if(elapsed > WIFI_SETUP_TRIAL_CONNECT_TIMEOUT) {
+      endTrial("altes WLAN lässt sich nicht trennen");
+    }
+    return;
+  }
+  _trial_was_connected = _trial_was_connected || sta_ok;
+  bool ok = sta_ok && (!_trial_check || _trial_check());
+  if(ok && !_trial_ok) {
+    _trial_ok_since = now;
+  }
+  _trial_ok = ok;
+  if(ok && (now - _trial_ok_since) >= WIFI_SETUP_TRIAL_STABLE) {
+    endTrial(nullptr);
+  } else if(!_trial_was_connected && elapsed > WIFI_SETUP_TRIAL_CONNECT_TIMEOUT) {
+    endTrial("keine Verbindung (Name oder Passwort falsch?)");
+  } else if(!ok && elapsed > WIFI_SETUP_TRIAL_TIMEOUT) {   // ok: let it finish the stable time
+    endTrial(sta_ok ? "WLAN verbunden, aber MQTT nicht erreichbar" : "Verbindung instabil");
+  }
+}
+
+// error == nullptr: keep and store the new WiFi, otherwise back to the old one
+void WifiSetupClass::endTrial(const char* error) {
+  if(!error && !storeWifiChange(_trial_ssid, _trial_password)) {
+    error = "Speichern fehlgeschlagen";
+  }
+  if(!error) {
+    _cfg.ssid = _trial_ssid;
+    _cfg.password = _trial_password;
+    _trial_result = String(F("ok: ")) + _trial_ssid;
+    _state = State::CONNECTED;
+  } else {
+    _trial_result = String(F("Fehler: '")) + _trial_ssid + F("': ") + error;
+    WiFi.setAutoReconnect(false);   // the core must not reconnect between the next two calls
+    stopSta();
+    startSta();
+    WiFi.setAutoReconnect(true);
+    _state = State::STARTING;   // opens the portal if the old WiFi is gone too
+    _since = millis();
+  }
+  _trial_password = "";
+  logf("trial: %s", _trial_result.c_str());
 }
 
 // ---------------------------------------------------------------- web portal
