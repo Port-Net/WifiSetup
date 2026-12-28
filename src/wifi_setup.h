@@ -210,6 +210,7 @@ private:
   String _trial_ssid, _trial_password, _trial_result;
   bool _trial_begun = false;       // old connection is gone, WiFi.begin() called for the new one
   bool _trial_was_connected = false;
+  bool _trial_not_found = false;   // the status is only short-lived, the core keeps retrying
   uint32_t _trial_ok_since = 0;
   bool _trial_ok = false;
 };

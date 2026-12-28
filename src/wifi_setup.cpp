@@ -500,7 +500,7 @@ bool WifiSetupClass::tryWifi(const char* ssid, const char* password) {
   _trial_ssid = ssid;
   _trial_password = password;
   _trial_result = "";
-  _trial_begun = _trial_was_connected = _trial_ok = false;
+  _trial_begun = _trial_was_connected = _trial_not_found = _trial_ok = false;
   logf("trying '%s'", ssid);
   WiFi.setAutoReconnect(false);   // would reconnect to the old one
   stopSta();
@@ -525,6 +525,7 @@ void WifiSetupClass::loopTrial(uint32_t now, bool sta_ok) {
     return;
   }
   _trial_was_connected = _trial_was_connected || sta_ok;
+  _trial_not_found = _trial_not_found || WiFi.status() == WL_NO_SSID_AVAIL;
   bool ok = sta_ok && (!_trial_check || _trial_check());
   if(ok && !_trial_ok) {
     _trial_ok_since = now;
@@ -533,7 +534,7 @@ void WifiSetupClass::loopTrial(uint32_t now, bool sta_ok) {
   if(ok && (now - _trial_ok_since) >= WIFI_SETUP_TRIAL_STABLE) {
     endTrial(nullptr);
   } else if(!_trial_was_connected && elapsed > WIFI_SETUP_TRIAL_CONNECT_TIMEOUT) {
-    endTrial(WiFi.status() == WL_NO_SSID_AVAIL ? "nicht gefunden" : "keine Verbindung (Passwort falsch?)");
+    endTrial(_trial_not_found ? "nicht gefunden" : "keine Verbindung (Passwort falsch?)");
   } else if(!ok && elapsed > WIFI_SETUP_TRIAL_TIMEOUT) {   // ok: let it finish the stable time
     endTrial(sta_ok ? "WLAN verbunden, aber MQTT nicht erreichbar" : "Verbindung instabil");
   }
