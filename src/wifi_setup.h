@@ -18,6 +18,12 @@
 //  - after FORCE_TIMEOUT without /config or /save request the AP closes and STA takes over again
 //    ("/" and captive portal checks of phones don't count)
 //
+// Changing the WiFi from remote (e.g. MQTT), with a trial run:
+//  - remoteKey() creates a one-time public key, remoteSet() takes the encrypted new credentials
+//  - the device leaves the old WiFi and tries the new one; nothing is stored yet, so a power cut brings back the old one
+//  - new WiFi connected and the check from setTrialCheck() (e.g. MQTT connected) true for TRIAL_STABLE -> stored
+//  - otherwise back to the old WiFi, trialResult() tells why
+//
 // Stored in NVS (Preferences namespace "wifisetup"): SSID, password, hostname and any extra
 // fields added with addParam().
 //
@@ -25,6 +31,7 @@
 
 #include <Arduino.h>
 #include <vector>
+#include "wifi_transfer.h"
 
 #ifndef WIFI_SETUP_INITIAL_CONNECT_TIMEOUT
 #define WIFI_SETUP_INITIAL_CONNECT_TIMEOUT  20000UL  // first STA try after boot, AP off
@@ -55,6 +62,21 @@
 #endif
 #ifndef WIFI_SETUP_BOOT_WINDOW
 #define WIFI_SETUP_BOOT_WINDOW              10000UL  // boot counter is cleared after this uptime
+#endif
+
+#ifndef WIFI_SETUP_TRIAL_CONNECT_TIMEOUT
+#define WIFI_SETUP_TRIAL_CONNECT_TIMEOUT    45000UL  // new WiFi not connected after this time: back to the old one
+#endif
+#ifndef WIFI_SETUP_TRIAL_TIMEOUT
+#define WIFI_SETUP_TRIAL_TIMEOUT           180000UL  // whole trial, including the check
+#endif
+// How long everything must be fine. Longer than the MQTT client needs to notice a dead connection (2-3 x keep-alive
+// of 15 s): a connection from the old WiFi must not count.
+#ifndef WIFI_SETUP_TRIAL_STABLE
+#define WIFI_SETUP_TRIAL_STABLE             60000UL
+#endif
+#ifndef WIFI_SETUP_REMOTE_KEY_TIMEOUT
+#define WIFI_SETUP_REMOTE_KEY_TIMEOUT      120000UL  // one-time key is valid this long
 #endif
 
 struct WifiConfig {
@@ -102,13 +124,30 @@ public:
   // connection the AP stays open and the background STA attempts resume.
   void cancelPortal();
 
+  // --- change the WiFi from remote ---
+
+  // Additional condition for a new WiFi, e.g. MQTT connected. Without it a WiFi connection is enough.
+  void setTrialCheck(bool (*check)()) { _trial_check = check; }
+  // Create a one-time public key (base64) for the sender. nullptr on error (see trialResult()), while a trial/setup is
+  // running, and without setApPassword(): the password of the setup AP proves who sends.
+  const char* remoteKey();
+  // Key currently valid, "" if none.
+  const char* currentRemoteKey() const { return _transfer.hasKey() ? _key_text : ""; }
+  // Encrypted credentials (see wifi_transfer.h). Returns true if a trial was started. The key is used up.
+  bool remoteSet(const char* message);
+  // Start a trial without encryption, e.g. from a display. false if not possible right now.
+  bool tryWifi(const char* ssid, const char* password);
+  bool trialActive() const { return _state == State::TRIAL; }
+  // Result of the last change, "" if there was none since boot. Never contains the password.
+  const String& trialResult() const { return _trial_result; }
+
   bool portalActive() const { return _state == State::PORTAL; }
   const WifiConfig& config() const { return _cfg; }
   // Value of an extra field; empty string for unknown keys.
   const String& param(const char* key) const;
 
 private:
-  enum class State { STARTING, CONNECTED, LOST, PORTAL };
+  enum class State { STARTING, CONNECTED, LOST, PORTAL, TRIAL };
 
   struct Param {
     String key;
@@ -120,6 +159,10 @@ private:
   };
 
   void openPortal();
+  void loopTrial(uint32_t now, bool sta_ok);
+  void endTrial(const char* error);
+  bool storeWifiChange(const String& ssid, const String& password);
+  void finishWifiChange();
   void stopAp();
   void closePortal();
   void touch();
@@ -137,6 +180,7 @@ private:
   WifiConfig _cfg;
   std::vector<Param> _params;
   String _ap_password = "wifisetup";
+  bool _own_ap_password = false;
   int _force_pin = -1;
   bool _force_active_low = true;
   State _state = State::STARTING;
@@ -158,6 +202,16 @@ private:
   uint32_t _pin_active_since = 0;  // force pin: start of active level
   bool _routes_set = false;
   Print* _log = nullptr;
+
+  WifiTransfer _transfer;
+  char _key_text[WifiTransfer::KEY_TEXT_SIZE] = "";
+  uint32_t _key_since = 0;
+  bool (*_trial_check)() = nullptr;
+  String _trial_ssid, _trial_password, _trial_result;
+  bool _trial_begun = false;       // old connection is gone, WiFi.begin() called for the new one
+  bool _trial_was_connected = false;
+  uint32_t _trial_ok_since = 0;
+  bool _trial_ok = false;
 };
 
 extern WifiSetupClass wifiSetup;

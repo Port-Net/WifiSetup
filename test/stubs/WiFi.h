@@ -1,0 +1,24 @@
+#pragma once
+#include "Arduino.h"
+enum wl_status_t { WL_IDLE_STATUS, WL_NO_SSID_AVAIL, WL_CONNECTED, WL_CONNECT_FAILED, WL_DISCONNECTED };
+enum { WIFI_STA, WIFI_AP_STA, WIFI_ALL_CHANNEL_SCAN };
+struct WiFiSim {
+  std::map<std::string, std::string> networks;   // reachable networks and their passwords
+  std::string ssid, pass;                        // currently requested
+  bool wanted = false, linked = false, ap = false;
+  uint32_t linked_at = 0, down_at = 0;
+  void update() {   // connecting takes 3 s, disconnecting 50 ms
+    bool possible = wanted && networks.count(ssid) && networks[ssid] == pass;
+    if(!possible && linked && millis() >= down_at) linked = false;
+    if(possible && !linked && millis() - linked_at >= 3000) linked = true;
+  }
+  wl_status_t status() { update(); return linked ? WL_CONNECTED : wanted && !networks.count(ssid) ? WL_NO_SSID_AVAIL : WL_DISCONNECTED; }
+  wl_status_t begin(const char* s, const char* p) { ssid = s; pass = p; wanted = true; linked = false; linked_at = millis(); return WL_DISCONNECTED; }
+  void disconnect(bool, bool) { wanted = false; down_at = millis() + 50; }
+  void persistent(bool) {} void setHostname(const char*) {} void mode(int) {} void setScanMethod(int) {} void setAutoReconnect(bool) {}
+  void softAPConfig(IPAddress, IPAddress, IPAddress) {} void softAP(const char*, const char*) { ap = true; }
+  void softAPdisconnect(bool) { ap = false; } int softAPgetStationNum() { return 0; }
+  IPAddress localIP() { return IPAddress(); } int scanNetworks() { return 0; } void scanDelete() {}
+  String SSID(int) { return ""; } long RSSI(int) { return 0; }
+};
+extern WiFiSim WiFi;

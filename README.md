@@ -24,4 +24,29 @@ wifiSetup.loop();                                   // in loop()
 wifiSetup.param("mqtt");
 ```
 
+## Changing the WiFi from remote
+
+For devices without display or button. The library does not know MQTT; the application passes two texts around, e.g. over
+its existing MQTT connection:
+
+```cpp
+wifiSetup.setTrialCheck([]() { return mqtt.connected(); });  // what must work in the new WiFi before it is stored
+const char* key = wifiSetup.remoteKey();                     // on request: one-time public key, valid for 2 min -> publish
+wifiSetup.remoteSet(message);                                // encrypted answer: starts the trial
+wifiSetup.trialResult();                                     // "ok: <ssid>" or "Fehler: ..."
+```
+
+Call all of them from the task that runs `loop()`.
+
+- The device leaves the old WiFi and tries the new one. Only if WiFi and the check are fine for 60 s it is stored.
+- Otherwise it returns to the old WiFi: after 45 s without connection, after 3 min without MQTT. A restart or power cut
+  during the trial also brings back the old WiFi.
+- Encryption: X25519 with a one-time key, HKDF-SHA256 and AES-256-GCM from mbedTLS, format in `wifi_transfer.h`.
+  The password of the setup AP is part of the key, so only somebody who knows it can move the device. Without
+  own password (`setApPassword()`) the device refuses. Use a long one: somebody who can replace messages on the
+  broker could guess a short one offline.
+
+`tools/wifi_umzug.py` moves devices that use the topics `<device>/system/wifikey` and `<device>/system/wifi`
+(needs `cryptography` and `paho-mqtt`). Tests on a PC: `test/run.sh`.
+
 Timeouts can be changed with build flags, see `wifi_setup.h`.
