@@ -33,6 +33,9 @@
 // name resolves to the address of the AP. It must not be a private one: Samsung devices and newer Android versions
 // take a private address in the DNS answer as "no internet" instead of a portal.
 //
+// The page never waits for a WiFi scan: a scan takes seconds and leaves the channel of the AP, so the phone would lose
+// the connection. The scan runs in the background, when the AP opens and on request of the user.
+//
 // The timeouts below can be overridden with build flags, e.g. -DWIFI_SETUP_FORCE_TIMEOUT=300000UL
 
 #include <Arduino.h>
@@ -181,6 +184,9 @@ private:
   void startSta();
   void stopSta();
   void saveConfig();
+  void requestScan();
+  void startScan();
+  void loopScan();
   void appendStatus(String& page);
   void handleRoot();
   void handleConfig();
@@ -211,6 +217,11 @@ private:
   bool _pin_active = false;        // force pin: currently at active level
   bool _pin_fired = false;         // force pin: this press already opened the portal
   uint32_t _pin_active_since = 0;  // force pin: start of active level
+  bool _scanning = false;       // background scan running
+  bool _scan_wanted = false;    // start it in the next loop, after the answer to the browser
+  uint8_t _scan_tries = 0;
+  uint32_t _scan_tried_at = 0;
+  String _networks;             // result: <option> list for the config page
   bool _routes_set = false;
   Print* _log = nullptr;
 

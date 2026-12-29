@@ -56,6 +56,15 @@ int main() {
     check(DNSServer::name == "*" && DNSServer::address == WiFi.ap_address, "jeder Name fuehrt zum Portal");
     check(WiFi.dhcp_url == url, "Adresse per DHCP-Option 114");
     WebServer::not_found(); check(WebServer::code == 302 && WebServer::location == url + "/", "unbekannte Seite: Umleitung zum Portal"); }
+  { WifiSetupClass w; boot(w); WiFiSim::scans = 0; WiFiSim::scan_refused = 2; WebServer::args.clear(); w.forcePortal(); run(w, 100);
+    WebServer::pages["/config"](); check(WebServer::code == 200 && WebServer::body.find("<option") == std::string::npos, "Konfiguration sofort da, auch ohne fertige Suche");
+    run(w, 6000); WebServer::pages["/config"](); check(WiFiSim::scans == 1 && WebServer::body.find("Haus&#39;s") != std::string::npos && WebServer::body.find("Nachbar") != std::string::npos, "danach mit den gefundenen WLANs, trotz abgelehnter Versuche");
+    WebServer::pages["/config"](); run(w, 3000); check(WiFiSim::scans == 1, "Aufruf der Seite startet keine Suche");
+    WebServer::args["scan"] = "1"; WebServer::pages["/config"](); check(WiFiSim::scans == 1 && WebServer::body.find("refresh") != std::string::npos, "neu suchen: erst antworten"); run(w, 100); check(WiFiSim::scans == 2, "dann suchen"); WebServer::args.clear();
+    Client::open = true; Client::data = false; Listener::waiting = false; WebServer::_currentStatus = HC_WAIT_READ; WebServer::_statusChange = now_ms; run(w, 1000); check(Client::open, "leere Verbindung bleibt, solange niemand wartet");
+    Listener::waiting = true; run(w, 20); check(!Client::open, "wartet jemand, wird sie beendet"); WebServer::_currentStatus = HC_NONE; }
+  { WifiSetupClass w; boot(w); WiFi.networks.clear(); WiFi.linked = false; WiFiSim::scans = 0; run(w, 125000); check(w.portalActive() && WiFiSim::scans == 1, "WLAN weg: Suche beim Oeffnen");
+    WiFi.networks = {{"alt", "altaltalt"}}; run(w, 60000); check(!w.portalActive() && WiFi.linked, "danach verbindet es sich von selbst wieder"); }
   bool safe = true, full = true;
   for(int n = 0; n < 8; n++) {   // the config must never be a mix of both
     { WifiSetupClass w; boot(w); w.tryWifi("neu", "neuneuneu"); run(w, 30000); writes_left = n; finish(w);

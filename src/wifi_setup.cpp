@@ -10,7 +10,20 @@
 
 WifiSetupClass wifiSetup;
 
-static WebServer server(80);
+// Browsers open spare connections without sending anything. WebServer serves one client at a time and would wait 5 s for
+// such a connection. Give it up as soon as another client is waiting.
+class PortalServer : public WebServer {
+public:
+  using WebServer::WebServer;
+  void handleClient() override {
+    if(_currentStatus == HC_WAIT_READ && (millis() - _statusChange) > 200 && !client().available() && _server.hasClient()) {
+      client().stop();
+    }
+    WebServer::handleClient();
+  }
+};
+
+static PortalServer server(80);
 static DNSServer dns;
 static const IPAddress apIP(WIFI_SETUP_AP_IP);
 static const char* PREFS_NS = "wifisetup";
@@ -342,9 +355,50 @@ void WifiSetupClass::openPortal() {
   _last_activity = millis() - WIFI_SETUP_CLIENT_IDLE_TIMEOUT;     // no activity yet
   _new_client_at = millis() - WIFI_SETUP_NEW_CLIENT_PAUSE;
   _last_clients = 0;
+  requestScan();   // now, before a phone has joined
+}
+
+void WifiSetupClass::requestScan() {
+  _scan_wanted = true;
+  _scan_tries = 0;
+}
+
+void WifiSetupClass::startScan() {
+  if(_attempting) {   // a scan cannot run during a connect attempt
+    stopSta();
+    _attempting = false;
+    _last_attempt = millis();
+  }
+  _scanning = WiFi.scanNetworks(true) != WIFI_SCAN_FAILED;
+  _scan_tried_at = millis();
+  _scan_wanted = !_scanning && ++_scan_tries < 5;   // fails while a connect attempt is still ending
+}
+
+void WifiSetupClass::loopScan() {
+  if(_scan_wanted && (!_scan_tries || (millis() - _scan_tried_at) >= 500)) {
+    startScan();
+  }
+  int n = _scanning ? WiFi.scanComplete() : WIFI_SCAN_RUNNING;
+  if(n == WIFI_SCAN_RUNNING) {
+    return;
+  }
+  _scanning = false;
+  if(n >= 0) {   // failed: keep the last list
+    _networks = "";
+    for(int i = 0; i < n; i++) {
+      _networks += F("<option value='");
+      _networks += htmlEscape(WiFi.SSID(i));
+      _networks += F("'>");
+      _networks += WiFi.RSSI(i);
+      _networks += F(" dBm</option>");
+    }
+  }
+  WiFi.scanDelete();
 }
 
 void WifiSetupClass::stopAp() {
+  _scanning = _scan_wanted = false;
+  _networks = "";
   server.stop();
   dns.stop();
   WiFi.softAPdisconnect(true);
@@ -419,7 +473,8 @@ void WifiSetupClass::loop() {
     case State::PORTAL: {
       dns.processNextRequest();
       server.handleClient();
-      now = millis();   // a request takes time (WiFi scan) and sets _last_activity, which must not be later than now
+      loopScan();
+      now = millis();   // a request takes time and sets _last_activity, which must not be later than now
 
       uint8_t clients = WiFi.softAPgetStationNum();
       if(clients > _last_clients) {
@@ -457,7 +512,7 @@ void WifiSetupClass::loop() {
           _attempting = false;
           _last_attempt = now;
         }
-      } else if(!client_active && _cfg.ssid.length() &&
+      } else if(!client_active && !_scanning && !_scan_wanted && _cfg.ssid.length() &&
                 (now - _last_attempt) > WIFI_SETUP_STA_RETRY_INTERVAL) {
         logf("background attempt '%s'", _cfg.ssid.c_str());
         _attempting = true;
@@ -582,6 +637,7 @@ body{font-family:sans-serif;max-width:420px;margin:1em auto;padding:0 1em;color:
 label{display:block;margin-top:.8em;font-size:.9em}
 input{width:100%;box-sizing:border-box;padding:.5em;font-size:1em}
 button{margin-top:1.2em;width:100%;padding:.7em;font-size:1em}
+.b{display:block;margin-top:1.2em;padding:.7em;background:#ddd;color:#222;text-align:center;text-decoration:none}
 .st{background:#eee;padding:.5em;font-size:.85em}
 </style></head><body>)";
 
@@ -612,37 +668,32 @@ void WifiSetupClass::appendStatus(String& page) {
 void WifiSetupClass::handleRoot() {
   String page = FPSTR(PAGE_HEAD);
   appendStatus(page);
-  page += F("<form action='/config'><button type='submit'>Konfiguration</button></form></body></html>");
+  page += F("<a class='b' href='/config'>Konfiguration</a></body></html>");
   server.send(200, "text/html", page);
 }
 
 // Config form. Counts as activity: pauses background STA attempts and extends the forced setup timer.
 void WifiSetupClass::handleConfig() {
   touch();
-  if(_attempting) {   // a scan cannot run during a connect attempt
-    stopSta();
-    _attempting = false;
-    _last_attempt = millis();
+  if(server.hasArg("scan")) {
+    requestScan();
+    String wait = FPSTR(PAGE_HEAD);
+    wait += F("<meta http-equiv='refresh' content='6;url=/config'><p>Suche WLANs ...</p>"
+              "<a class='b' href='/config'>Weiter</a></body></html>");
+    server.send(200, "text/html", wait);
+    return;
   }
-  int n = WiFi.scanNetworks();
 
   String page;
-  page.reserve(3000 + _params.size() * 150);
+  page.reserve(3000 + _networks.length() + _params.size() * 150);
   page += FPSTR(PAGE_HEAD);
   appendStatus(page);
   page += F("<form method='post' action='/save'>"
             "<label>SSID</label><input name='ssid' list='nets' maxlength='32' value='");
   page += htmlEscape(_cfg.ssid);
   page += F("'><datalist id='nets'>");
-  for(int i = 0; i < n; i++) {
-    page += F("<option value='");
-    page += htmlEscape(WiFi.SSID(i));
-    page += F("'>");
-    page += WiFi.RSSI(i);
-    page += F(" dBm</option>");
-  }
-  WiFi.scanDelete();
-  page += F("</datalist>"
+  page += _networks;
+  page += F("</datalist><a href='/config?scan=1'>WLANs neu suchen</a>"
             "<label>Passwort (leer = unverändert)</label><input name='pass' type='password' maxlength='64'>"
             "<label>Hostname</label><input name='host' maxlength='31' value='");
   page += htmlEscape(_cfg.hostname);

@@ -34,6 +34,8 @@ themselves. The library answers every name with the address of the AP and redire
   Other address: `-DWIFI_SETUP_AP_IP=192,168,4,1`.
 - With ESP-IDF 5.4.2 or newer the address is also announced with DHCP option 114. Android only accepts https there and
   ignores it.
+- The list of WiFis is scanned in the background when the AP opens, so the config page appears at once. A scan leaves the
+  channel of the AP, phones may lose the connection meanwhile; "WLANs neu suchen" on the page repeats it.
 - `WifiSetupClass::portalUrl()` returns the address, e.g. to show it as text or QR code on a display.
 
 ## Changing the WiFi from remote

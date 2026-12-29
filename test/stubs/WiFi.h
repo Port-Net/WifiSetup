@@ -3,6 +3,7 @@
 #pragma once
 #include "Arduino.h"
 enum wl_status_t { WL_IDLE_STATUS, WL_NO_SSID_AVAIL, WL_CONNECTED, WL_CONNECT_FAILED, WL_DISCONNECTED };
+enum { WIFI_SCAN_RUNNING = -1, WIFI_SCAN_FAILED = -2 };
 enum { WIFI_STA, WIFI_AP_STA, WIFI_ALL_CHANNEL_SCAN };
 struct WiFiSim {
   std::map<std::string, std::string> networks;   // reachable networks and their passwords
@@ -24,7 +25,10 @@ struct WiFiSim {
     linked_at = o.linked_at; down_at = o.down_at; ap_address = o.ap_address; dhcp_url = o.dhcp_url; return *this; }
   void softAPConfig(IPAddress a, IPAddress, IPAddress) { ap_address = a.toString(); } void softAP(const char*, const char*) { ap = true; }
   void softAPdisconnect(bool) { ap = false; } int softAPgetStationNum() { return 0; }
-  IPAddress localIP() { return IPAddress(); } int scanNetworks() { return 0; } void scanDelete() {}
-  String SSID(int) { return ""; } long RSSI(int) { return 0; }
+  IPAddress localIP() { return IPAddress(); } 
+  static inline int scans, scan_refused; static inline uint32_t scan_end;   // a scan takes 4 s; waiting for it is an error
+  int scanNetworks(bool async) { if(!async) abort(); if(scan_refused) { scan_refused--; return WIFI_SCAN_FAILED; } scans++; scan_end = millis() + 4000; return WIFI_SCAN_RUNNING; }
+  int scanComplete() { return millis() < scan_end ? (int)WIFI_SCAN_RUNNING : 2; } void scanDelete() {}
+  String SSID(int i) { return i ? "Nachbar" : "Haus's"; } long RSSI(int) { return 0; }
 };
 extern WiFiSim WiFi;
