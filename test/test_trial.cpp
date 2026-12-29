@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Christian Port
 // SPDX-License-Identifier: MIT OR GPL-2.0-only
-// Trial run of a new WiFi with simulated WiFi and MQTT. Call: see test/run.sh
+// Trial run of a new WiFi with simulated WiFi and MQTT, and the captive portal. Call: see test/run.sh
 #include "stubs/WiFi.h"
 #include "stubs/Preferences.h"
+#include "stubs/DNSServer.h"
+#include "stubs/WebServer.h"
 #include "../src/wifi_setup.h"
 uint32_t now_ms; ESPClass ESP; WiFiSim WiFi; std::map<std::string, String> nvs; int writes_left = 1000000;
 static bool mqtt_ok;
@@ -49,6 +51,11 @@ int main() {
   { WifiSetupClass w; boot(w); check(w.remoteKey() && strlen(w.currentRemoteKey()) == 44, "Schluessel erzeugt"); run(w, 121000);
     check(!w.currentRemoteKey()[0] && !w.remoteSet("x") && w.trialResult() == "", "Schluessel laeuft nach 2 min ab, danach wird alles ignoriert");
     w.remoteKey(); check(!w.remoteSet("neu;neuneuneu") && !w.trialActive() && w.trialResult().find("abgelehnt") != std::string::npos, "Unverschluesseltes abgelehnt"); }
+  { WifiSetupClass w; boot(w); w.forcePortal(); const String url = WifiSetupClass::portalUrl();
+    check(url == "http://4.3.2.1" && WiFi.ap_address == "4.3.2.1", "Portal unter einer oeffentlichen Adresse");
+    check(DNSServer::name == "*" && DNSServer::address == WiFi.ap_address, "jeder Name fuehrt zum Portal");
+    check(WiFi.dhcp_url == url, "Adresse per DHCP-Option 114");
+    WebServer::not_found(); check(WebServer::code == 302 && WebServer::location == url + "/", "unbekannte Seite: Umleitung zum Portal"); }
   bool safe = true, full = true;
   for(int n = 0; n < 8; n++) {   // the config must never be a mix of both
     { WifiSetupClass w; boot(w); w.tryWifi("neu", "neuneuneu"); run(w, 30000); writes_left = n; finish(w);

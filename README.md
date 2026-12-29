@@ -4,7 +4,7 @@ WiFi setup for ESP32 (Arduino) without hard-coded credentials.
 
 - boot: connect as STA with the credentials stored in NVS
 - not connected after 20 s (or nothing stored): open setup AP `<hostname>-Setup`
-  with captive portal (http://192.168.4.1) and keep retrying STA in the background
+  with captive portal (http://4.3.2.1) and keep retrying STA in the background
 - background attempts pause while an AP client uses the config page
   (one radio: STA scans would disturb the AP)
 - AP closes as soon as STA is connected and no client is active
@@ -23,6 +23,18 @@ wifiSetup.start();
 wifiSetup.loop();                                   // in loop()
 wifiSetup.param("mqtt");
 ```
+
+## Captive portal
+
+Phones check after joining a WiFi whether they have to sign in somewhere, and then offer or open the setup page
+themselves. The library answers every name with the address of the AP and redirects every unknown page to the setup page.
+
+- The address is 4.3.2.1 since 0.4.0 (before: 192.168.4.1). Samsung devices are reported to ignore a portal whose DNS
+  answer is a private address, and newer Android versions can treat it as "no internet".
+  Other address: `-DWIFI_SETUP_AP_IP=192,168,4,1`.
+- With ESP-IDF 5.4.2 or newer the address is also announced with DHCP option 114. Android only accepts https there and
+  ignores it.
+- `WifiSetupClass::portalUrl()` returns the address, e.g. to show it as text or QR code on a display.
 
 ## Changing the WiFi from remote
 

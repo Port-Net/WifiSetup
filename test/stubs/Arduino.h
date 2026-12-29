@@ -36,6 +36,9 @@ inline uint32_t millis() { return now_ms; }
 inline void delay(uint32_t ms) { now_ms += ms; }
 inline int digitalRead(int) { return HIGH; }
 inline void pinMode(int, int) {}
-struct IPAddress { IPAddress(int = 0, int = 0, int = 0, int = 0) {} String toString() const { return "1.2.3.4"; } };
+#define ESP_IDF_VERSION_VAL(a, b, c) ((a) << 16 | (b) << 8 | (c))
+#define ESP_IDF_VERSION ESP_IDF_VERSION_VAL(6, 1, 1)
+struct IPAddress { int b[4]; IPAddress(int a = 0, int c = 0, int d = 0, int e = 0) : b{a, c, d, e} {}
+  String toString() const { return std::to_string(b[0]) + "." + std::to_string(b[1]) + "." + std::to_string(b[2]) + "." + std::to_string(b[3]); } };
 struct ESPClass { void restart() { restarts++; } int restarts = 0; };
 extern ESPClass ESP;

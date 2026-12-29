@@ -9,7 +9,7 @@ void setup() {
   Serial.begin(115200);
 
   wifiSetup.setLog(&Serial);
-  wifiSetup.setApPassword("mysecret");   // setup AP: "<hostname>-Setup", http://192.168.4.1
+  wifiSetup.setApPassword("mysecret");   // setup AP: "<hostname>-Setup", http://4.3.2.1
   wifiSetup.setForcePin(9);               // e.g. BOOT button, held 1 s opens the setup AP
   wifiSetup.addParam("mqtt", "MQTT-Server", "", 49);
   wifiSetup.addParam("mqtt_pw", "MQTT-Passwort", "", 32, WifiSetupParamType::PASSWORD);

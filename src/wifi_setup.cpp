@@ -12,9 +12,13 @@ WifiSetupClass wifiSetup;
 
 static WebServer server(80);
 static DNSServer dns;
-static const IPAddress apIP(192, 168, 4, 1);
+static const IPAddress apIP(WIFI_SETUP_AP_IP);
 static const char* PREFS_NS = "wifisetup";
 static const String EMPTY;
+
+String WifiSetupClass::portalUrl() {
+  return String("http://") + apIP.toString();
+}
 
 static String htmlEscape(const String& in) {
   String out;
@@ -324,6 +328,11 @@ void WifiSetupClass::openPortal() {
   WiFi.mode(WIFI_AP_STA);
   WiFi.softAPConfig(apIP, apIP, IPAddress(255, 255, 255, 0));
   WiFi.softAP(ap_ssid.c_str(), _ap_password.c_str());
+#if defined(ESP_IDF_VERSION) && ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 4, 2)
+  if(!WiFi.AP.enableDhcpCaptivePortal()) {   // DHCP option 114; only a hint, the redirect works without it
+    logf("DHCP option 114 not set");
+  }
+#endif
   dns.setErrorReplyCode(DNSReplyCode::NoError);
   dns.start(53, "*", apIP);
   server.begin();
@@ -711,6 +720,6 @@ void WifiSetupClass::handleSave() {
 void WifiSetupClass::handleNotFound() {
   // no touch(): OS connectivity checks must not keep the AP alive
   // captive portal: send every unknown request (OS connectivity checks etc.) to the setup page
-  server.sendHeader("Location", String("http://") + apIP.toString() + "/", true);
+  server.sendHeader("Location", portalUrl() + "/", true);
   server.send(302, "text/plain", "");
 }

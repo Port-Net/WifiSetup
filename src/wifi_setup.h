@@ -29,12 +29,19 @@
 // Stored in NVS (Preferences namespace "wifisetup"): SSID, password, hostname and any extra
 // fields added with addParam().
 //
+// Captive portal: phones look for one after joining a WiFi and then offer or open the page themselves. For that every
+// name resolves to the address of the AP. It must not be a private one: Samsung devices and newer Android versions
+// take a private address in the DNS answer as "no internet" instead of a portal.
+//
 // The timeouts below can be overridden with build flags, e.g. -DWIFI_SETUP_FORCE_TIMEOUT=300000UL
 
 #include <Arduino.h>
 #include <vector>
 #include "wifi_transfer.h"
 
+#ifndef WIFI_SETUP_AP_IP
+#define WIFI_SETUP_AP_IP                  4,3,2,1    // address of the setup AP, with commas
+#endif
 #ifndef WIFI_SETUP_INITIAL_CONNECT_TIMEOUT
 #define WIFI_SETUP_INITIAL_CONNECT_TIMEOUT  20000UL  // first STA try after boot, AP off
 #endif
@@ -143,6 +150,8 @@ public:
   // Result of the last change, "" if there was none since boot. Never contains the password.
   const String& trialResult() const { return _trial_result; }
 
+  // Address of the setup page, e.g. to show it on a display (text or QR code).
+  static String portalUrl();
   bool portalActive() const { return _state == State::PORTAL; }
   const WifiConfig& config() const { return _cfg; }
   // Value of an extra field; empty string for unknown keys.

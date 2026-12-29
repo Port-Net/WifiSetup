@@ -18,7 +18,11 @@ struct WiFiSim {
   wl_status_t begin(const char* s, const char* p) { ssid = s; pass = p; wanted = true; linked = false; linked_at = millis(); return WL_DISCONNECTED; }
   void disconnect(bool, bool) { wanted = false; down_at = millis() + 50; }
   void persistent(bool) {} void setHostname(const char*) {} void mode(int) {} void setScanMethod(int) {} void setAutoReconnect(bool) {}
-  void softAPConfig(IPAddress, IPAddress, IPAddress) {} void softAP(const char*, const char*) { ap = true; }
+  std::string ap_address, dhcp_url;   // dhcp_url: DHCP option 114, can only be set while the AP is up
+  struct ApSim { WiFiSim* w; bool enableDhcpCaptivePortal() { if(w->ap) w->dhcp_url = "http://" + w->ap_address; return w->ap; } } AP{this};
+  WiFiSim& operator=(const WiFiSim& o) { networks = o.networks; ssid = o.ssid; pass = o.pass; wanted = o.wanted; linked = o.linked; ap = o.ap;
+    linked_at = o.linked_at; down_at = o.down_at; ap_address = o.ap_address; dhcp_url = o.dhcp_url; return *this; }
+  void softAPConfig(IPAddress a, IPAddress, IPAddress) { ap_address = a.toString(); } void softAP(const char*, const char*) { ap = true; }
   void softAPdisconnect(bool) { ap = false; } int softAPgetStationNum() { return 0; }
   IPAddress localIP() { return IPAddress(); } int scanNetworks() { return 0; } void scanDelete() {}
   String SSID(int) { return ""; } long RSSI(int) { return 0; }
